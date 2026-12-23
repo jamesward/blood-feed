@@ -6,7 +6,7 @@ namespace feed
 @timeout(ms: 900000)
 test "rome: fixtures/expected.txt is what Rome reads from the corpus" {
     provide { std.sys.Host, std.tasks.Tasks = std.tasks.PoolTasks, testcontainers.Engine.Live } {
-        if !testcontainers.available() { return }
+        if !testcontainers.should_run()? { return }
         let files: Vec<testcontainers.File> = [
             testcontainers.File { path: "Dockerfile", text: std.sys.Fs.read_text("tools/rome/Dockerfile")? },
             testcontainers.File { path: "Main.java", text: std.sys.Fs.read_text("tools/rome/Main.java")? },
