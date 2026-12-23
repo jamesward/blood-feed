@@ -1,0 +1,381 @@
+/// RSS (0.9x, 1.0 and 2.0) and Atom feeds, read with Blood's `pkg/xml`, which never loads a DTD
+/// or an external entity: a `DOCTYPE` is skipped (RSS 0.91 feeds declare one) and an entity it
+/// declares stays literal.
+namespace feed
+
+/// Which format a feed is in.
+@derive(Copy, Eq, std.Show)
+pub enum feed.Kind {
+    /// RSS 0.9x or 2.0: `<rss>`.
+    Rss
+    /// RSS 1.0: `<rdf:RDF>`.
+    Rdf
+    /// Atom 1.0 (or 0.3): `<feed>`.
+    Atom
+}
+
+/// A feed: its own title and link, and its items in document order.
+pub struct feed.Feed {
+    pub kind: feed.Kind
+    /// Plain text.
+    pub title: str = ""
+    pub link: str = ""
+    pub items: Vec<feed.Item> = []
+}
+
+/// One `item` (RSS) or `entry` (Atom). Text fields are plain text: HTML reduced to its text,
+/// references decoded. `""` is a field the feed doesn't have.
+pub struct feed.Item {
+    /// The RSS `guid` or Atom `id`, as written.
+    pub id: str = ""
+    pub title: str = ""
+    /// The Atom `link` whose `rel` is `alternate` (or absent), the RSS `link`, or else an RSS
+    /// `guid` that doesn't say `isPermaLink="false"`.
+    pub link: str = ""
+    /// Milliseconds since 1970: `pubDate`, `dc:date`, Atom `published` (or Atom 0.3 `issued`).
+    pub published: Option<u64> = .None
+    /// Atom `updated` (or Atom 0.3 `modified`).
+    pub updated: Option<u64> = .None
+    /// RSS `author`, `dc:creator`, or Atom `author/name`: the first.
+    pub author: str = ""
+    /// RSS `category` text, Atom `category/@term`.
+    pub categories: Vec<str> = []
+    /// RSS `description` or Atom `summary`, as text.
+    pub summary: str = ""
+    /// `content:encoded` and Atom `content`, as text, separated by a blank line.
+    pub content: str = ""
+    /// `summary` and `content` as the feed wrote them, usually HTML.
+    pub summary_html: str = ""
+    pub content_html: str = ""
+}
+
+/// An item's identity within its feed: its `id`, else its link.
+pub fn feed.Item.key(i: feed.Item) -> str {
+    if !i.id.is_empty() { i.id.clone() } else { i.link.clone() }
+}
+
+/// When the item was published, else updated.
+pub fn feed.Item.date(i: feed.Item) -> Option<u64> {
+    match i.published {
+        .Some(p) => .Some(p),
+        .None => i.updated,
+    }
+}
+
+/// Why a document isn't a feed.
+@derive(std.Show)
+pub enum feed.Error {
+    /// It isn't well-formed XML.
+    Malformed { detail: str }
+    /// It's XML, but its root isn't `rss`, `RDF` or `feed`.
+    NotAFeed { root: str }
+    /// It's an HTML page. `feeds` are the feeds it links to (`<link rel="alternate">`), read
+    /// against the URL it came from.
+    Html { feeds: Vec<str> }
+}
+
+/// What the error says, in a sentence.
+pub fn feed.Error.message(e: feed.Error) -> str {
+    match e {
+        .Malformed { detail } => "malformed XML (${detail})",
+        .NotAFeed { root } => "its root element is <${root}>",
+        .Html { feeds } => {
+            if feeds.is_empty() { "it's an HTML page, not a feed; it doesn't link to one" } else { "it's an HTML page, not a feed; it links to ${std.text.join(feeds, ", ")}" }
+        },
+    }
+}
+
+/// The feed in `bytes`, which came from `url` (used to read the links of an HTML page).
+pub fn feed.parse(bytes: Vec<u8>, url: str) -> feed.Feed fails { feed.Error } {
+    let doc = feed.utf8_document(bytes)
+    let head_end = if doc.len() > 4096 { 4096 } else { doc.len() }
+    let head = std.text.from_utf8_lossy(doc[0..head_end]).lower()
+    if feed.looks_html(head) { fail feed.Error.Html { feeds: feed.discover(std.text.from_utf8_lossy(doc.view_of()), url) } }
+    feed.scan(doc)?
+}
+
+/// Whether `head` (the start of a document, lower case) is an HTML page rather than a feed.
+pub fn feed.looks_html(head: str) -> bool {
+    (head.contains("<html") || head.contains("<!doctype html")) && !(head.contains("<rss") || head.contains("<feed") || head.contains("<rdf:rdf"))
+}
+
+/// The feeds an HTML page links to (`<link rel="alternate" type="application/rss+xml">` and
+/// the Atom type), as absolute URLs read against `base`, without repeats.
+pub fn feed.discover(page: str, base: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for t in html.tags(page, "link") {
+        let rel = (t.attr("rel") ?? "").lower()
+        let kind = (t.attr("type") ?? "").trim().lower()
+        let href = (t.attr("href") ?? "").trim()
+        if !rel.split(" ").contains("alternate") { continue }
+        if !(kind == "application/rss+xml" || kind == "application/atom+xml") { continue }
+        if href.is_empty() { continue }
+        let url = feed.resolve(base, href) ?? continue
+        if !out.contains(url) { out.push(url) }
+    }
+    out
+}
+
+/// `href` read against `base`, as an absolute `http` or `https` URL.
+pub fn feed.resolve(base: str, href: str) -> Option<str> {
+    let b = (try http.parse_url(base)).ok() ?? return .None
+    let u = (try http.resolve_location(b, href)).ok() ?? return .None
+    .Some(http.url_text(u))
+}
+
+/// The document as UTF-8: a BOM dropped, and an ISO-8859-1, Windows-1252 or ASCII one
+/// transcoded.
+pub fn feed.utf8_document(bytes: Vec<u8>) -> Vec<u8> {
+    let start: u64 = if bytes.len() >= 3 && bytes[0] == 0xef && bytes[1] == 0xbb && bytes[2] == 0xbf { 3 } else { 0 }
+    let body: Vec<u8> = bytes[start..bytes.len()].to_vec()
+    let first_end = if body.len() > 200 { 200 } else { body.len() }
+    let decl = std.text.from_utf8_lossy(body[0..first_end]).lower()
+    let latin = decl.starts_with("<?xml") && (decl.contains("iso-8859-1") || decl.contains("windows-1252") || decl.contains("latin1") || decl.contains("us-ascii"))
+    if !latin { return body }
+    let cp1252 = decl.contains("windows-1252")
+    let out = std.bytes.Bytes.new()
+    for b in body {
+        if b < 0x80 {
+            out.push_byte(b)
+        } else if cp1252 && b <= 0x9f {
+            out.push_str(html.code_point(b.to_u64()))
+        } else {
+            out.push_str(html.utf8(b.to_u64()))
+        }
+    }
+    out.view_of().to_vec()
+}
+
+/// The name an element is known by here: its local name in the feed's own vocabulary (no
+/// prefix, or `atom:`/`rss:`), else `prefix:local`, so `media:content` isn't taken for the
+/// item's content and `content:encoded` and the Dublin Core fields are told apart.
+pub fn feed.field_key(prefix: str, local: str) -> str {
+    if prefix.is_empty() || prefix == "atom" || prefix == "rss" { return local.clone() }
+    "${prefix}:${local}"
+}
+
+/// What's read of one item before it's turned into text.
+priv struct Raw {
+    id: str = ""
+    title: str = ""
+    link: str = ""
+    atom_link: str = ""
+    published: str = ""
+    updated: str = ""
+    author: str = ""
+    categories: Vec<str> = []
+    summary: str = ""
+    content: Vec<str> = []
+    /// The `guid` says it isn't a URL (`isPermaLink="false"`).
+    guid_not_link: bool = false
+}
+
+/// Reads the feed: its kind, its own title and link, and each item.
+priv fn feed.scan(doc: Vec<u8>) -> feed.Feed fails { feed.Error } {
+    let s = xml.Scanner.new()
+    s.push(doc.view_of())
+    s.finish()
+    let raws: Vec<Raw> = []
+    let stack: Vec<str> = []
+    let root = ""
+    let kind = feed.Kind.Rss
+    let entry: Option<Raw> = .None
+    let entry_depth: u64 = 0
+    // The element whose text is being read: the item's child, or the feed's title or link.
+    let field = ""
+    let field_depth: u64 = 0
+    let text = std.bytes.Bytes.new()
+    let author_name = ""
+    let feed_title = ""
+    let feed_link = ""
+    loop {
+        let step = s.next() catch {
+            e => fail feed.Error.Malformed { detail: std.text.show(e) },
+        }
+        let .Token { token } = step else { break }
+        let buf = s.buffer()
+        match token.kind {
+            .StartTag | .EmptyTag => {
+                let name = std.text.from_utf8_lossy(token.local(buf)).lower()
+                let key = feed.field_key(std.text.from_utf8_lossy(token.prefix(buf)).lower(), name)
+                let empty = token.kind is .EmptyTag
+                if root.is_empty() {
+                    root = name.clone()
+                    kind = match root {
+                        "rss" => feed.Kind.Rss,
+                        "rdf" => feed.Kind.Rdf,
+                        "feed" => feed.Kind.Atom,
+                        _ => fail feed.Error.NotAFeed { root: std.text.from_utf8_lossy(token.qualified(buf)) },
+                    }
+                }
+                let depth = stack.len()
+                if entry.is_none() && (name == "item" || name == "entry") && !empty {
+                    entry = .Some(Raw {})
+                    entry_depth = depth
+                } else if entry.is_some() {
+                    let e = entry.clone() ?? Raw {}
+                    if field.is_empty() && depth == entry_depth + 1 {
+                        if key == "link" && token.attr(buf, "href") is .Some(href) {
+                            let rel = match token.attr(buf, "rel") {
+                                .Some(r) => r.value(buf),
+                                .None => "alternate",
+                            }
+                            if rel == "alternate" && e.atom_link.is_empty() { e.atom_link = href.value(buf).trim() }
+                        } else if key == "category" && token.attr(buf, "term") is .Some(term) {
+                            e.categories.push(term.value(buf).trim())
+                        }
+                        entry = .Some(e)
+                        if !empty {
+                            field = key.clone()
+                            field_depth = depth
+                            text.clear()
+                        }
+                    } else if field == "author" && name == "name" {
+                        text.clear()
+                    } else if !field.is_empty() && field != "author" {
+                        // Markup inside a field (Atom's `type="xhtml"`): kept for html.text.
+                        text.push_str(if empty { "<${name}/>" } else { "<${name}>" })
+                    }
+                    if field == "guid" && depth == entry_depth + 1 {
+                        let e2 = entry.clone() ?? Raw {}
+                        if token.attr(buf, "isPermaLink") is .Some(p) { e2.guid_not_link = p.value(buf).trim().lower() == "false" }
+                        entry = .Some(e2)
+                    }
+                } else if field.is_empty() && (key == "title" || key == "link") && feed.channel_level(kind, depth) {
+                    // The feed's own title and link.
+                    if key == "link" && token.attr(buf, "href") is .Some(href) {
+                        let rel = match token.attr(buf, "rel") {
+                            .Some(r) => r.value(buf),
+                            .None => "alternate",
+                        }
+                        if rel == "alternate" && feed_link.is_empty() { feed_link = href.value(buf).trim() }
+                    } else if !empty {
+                        field = "feed:${key}"
+                        field_depth = depth
+                        text.clear()
+                    }
+                }
+                if !empty { stack.push(name) }
+            },
+            .EndTag => {
+                let name = std.text.from_utf8_lossy(token.local(buf)).lower()
+                if stack.is_empty() { continue }
+                stack = stack[0..stack.len() - 1].to_vec()
+                let depth = stack.len()
+                if field.starts_with("feed:") && depth == field_depth {
+                    let v = std.text.from_utf8_lossy(text.view_of()).trim()
+                    if field == "feed:title" && feed_title.is_empty() { feed_title = v } else if field == "feed:link" && feed_link.is_empty() { feed_link = v }
+                    field = ""
+                    continue
+                }
+                if entry.is_some() {
+                    let e = entry.clone() ?? Raw {}
+                    if !field.is_empty() && depth == field_depth {
+                        let value = std.text.from_utf8_lossy(text.view_of())
+                        e = if field == "author" && !author_name.is_empty() { feed.set_field(e, "author", author_name) } else { feed.set_field(e, field, value) }
+                        author_name = ""
+                        field = ""
+                        entry = .Some(e)
+                    } else if field == "author" && name == "name" {
+                        author_name = std.text.from_utf8_lossy(text.view_of()).trim()
+                    } else if !field.is_empty() && field != "author" && depth > field_depth {
+                        text.push_str("</${name}>")
+                    } else if depth == entry_depth && (name == "item" || name == "entry") {
+                        raws.push(e.clone())
+                        entry = .None
+                    }
+                }
+            },
+            .Text => {
+                if !field.is_empty() { xml.decode_into(feed.drop_undeclared(token.content(buf)).view_of(), mut text) }
+            },
+            .Cdata => {
+                if !field.is_empty() { text.push_bytes(token.content(buf)) }
+            },
+            _ => (),
+        }
+    }
+    if root.is_empty() { fail feed.Error.Malformed { detail: "no root element" } }
+    let items: Vec<feed.Item> = []
+    for r in raws { items.push(feed.item_of(r)) }
+    feed.Feed { kind, title: html.text(feed_title), link: feed_link, items }
+}
+
+/// Whether depth `depth` is where a feed's own title and link are: in `<channel>` for RSS, in
+/// `<feed>` for Atom.
+priv fn feed.channel_level(kind: feed.Kind, depth: u64) -> bool {
+    match kind {
+        .Atom => depth == 1,
+        _ => depth == 2,
+    }
+}
+
+/// `r` with child `name` read as `value`.
+priv fn feed.set_field(r: Raw, name: str, value: str) -> Raw {
+    let v = value.trim()
+    let out = r.clone()
+    match name {
+        "title" => out.title = v,
+        "link" => if out.link.is_empty() { out.link = v },
+        "guid" | "id" => out.id = v,
+        "pubdate" | "published" | "issued" => out.published = v,
+        // Dublin Core's date is when the item was published, unless it says otherwise.
+        "dc:date" => if out.published.is_empty() { out.published = v },
+        "updated" | "modified" => out.updated = v,
+        "author" | "dc:creator" => if out.author.is_empty() { out.author = v },
+        "category" => if !v.is_empty() { out.categories.push(v) },
+        "description" | "summary" => out.summary = v,
+        "content:encoded" | "content" => if !v.is_empty() { out.content.push(v) },
+        _ => (),
+    }
+    out
+}
+
+priv fn feed.item_of(r: Raw) -> feed.Item {
+    let content: Vec<str> = []
+    for c in r.content {
+        let t = html.text(c)
+        if !t.is_empty() { content.push(t) }
+    }
+    // An RSS `guid` is a permanent link unless it says otherwise: the link of an item with none.
+    let link = if !r.atom_link.is_empty() { r.atom_link.clone() } else if !r.link.is_empty() { r.link.clone() } else if !r.guid_not_link { r.id.clone() } else { "" }
+    feed.Item {
+        id: r.id.clone(),
+        title: html.text(r.title),
+        link,
+        published: feed.parse_date(r.published),
+        updated: feed.parse_date(r.updated),
+        author: html.text(r.author),
+        categories: r.categories.clone(),
+        summary: html.text(r.summary),
+        content: std.text.join(content, "\n\n"),
+        summary_html: r.summary.clone(),
+        content_html: std.text.join(r.content, "\n\n"),
+    }
+}
+
+/// Raw XML text with each entity reference other than XML's five and numeric ones removed: an
+/// entity a DTD would declare (`&xxe;`) is never loaded, and stands for nothing.
+pub fn feed.drop_undeclared(raw: [u8]) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    let n = raw.len
+    let i: u64 = 0
+    while i < n {
+        let b = raw[i]
+        if b == '&' {
+            let j = i + 1
+            while j < n && j - i < 64 && raw[j] != ';' && raw[j] != '&' && raw[j] != '<' { j += 1 }
+            if j < n && raw[j] == ';' && j > i + 1 {
+                let name = std.text.from_utf8_lossy(raw[i + 1..j])
+                let known = name == "amp" || name == "lt" || name == "gt" || name == "quot" || name == "apos" || name.starts_with("#")
+                if !known {
+                    i = j + 1
+                    continue
+                }
+            }
+        }
+        out.push_byte(b)
+        i += 1
+    }
+    out
+}

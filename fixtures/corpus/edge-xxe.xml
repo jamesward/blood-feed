@@ -1,0 +1,5 @@
+<?xml version="1.0"?>
+<!DOCTYPE rss [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>
+<rss version="2.0"><channel><title>t</title><link>https://example.com</link><description>d</description>
+<item><title>&xxe;</title><guid>x</guid><pubDate>Thu, 01 Jan 2026 00:00:00 GMT</pubDate></item>
+</channel></rss>

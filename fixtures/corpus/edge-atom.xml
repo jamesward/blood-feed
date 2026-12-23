@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title type="html">Atom &lt;em&gt;feed&lt;/em&gt;</title>
+  <link rel="self" href="https://example.com/atom.xml"/>
+  <link href="https://example.com/"/>
+  <id>urn:example</id>
+  <updated>2026-01-03T00:00:00Z</updated>
+  <entry>
+    <title type="text">Text &amp; entry</title>
+    <id>urn:example:1</id>
+    <link rel="replies" href="https://example.com/1/comments"/>
+    <link rel="alternate" type="text/html" href="https://example.com/1"/>
+    <published>2026-01-02T12:00:00.123+02:00</published>
+    <updated>2026-01-03T00:00:00Z</updated>
+    <author><name>James</name><email>j@example.com</email></author>
+    <author><name>Second</name></author>
+    <category term="blood" label="Blood"/><category term="atom"/>
+    <summary type="html">&lt;p&gt;Summary &lt;i&gt;html&lt;/i&gt;&lt;/p&gt;</summary>
+    <content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><p>XHTML <b>content</b></p><p>second para</p></div></content>
+  </entry>
+  <entry>
+    <title>Only updated</title>
+    <id>urn:example:2</id>
+    <link href="https://example.com/2"/>
+    <updated>2026-01-04T00:00:00Z</updated>
+    <content type="html">&lt;p&gt;Escaped &amp;amp; html&lt;/p&gt;</content>
+  </entry>
+</feed>

@@ -1,0 +1,15 @@
+namespace feed
+
+test "readme: parse and read items" {
+    let bytes = std.bytes.of_str("<rss version=\"2.0\"><channel><title>t</title><item><guid>g</guid><title>One</title><pubDate>Thu, 01 Jan 2026 00:00:00 GMT</pubDate><description>&lt;p&gt;Hi &lt;b&gt;there&lt;/b&gt;&lt;/p&gt;</description></item></channel></rss>").view_of().to_vec()
+    let f = feed.parse(bytes, "https://example.com/feed.xml")?
+    for item in f.items {
+        let when = item.date()
+        let key = item.key()
+        let text = item.summary
+        assert when == .Some(1767225600000)
+        assert key == "g"
+        assert text == "Hi there"
+        assert item.summary_html == "<p>Hi <b>there</b></p>"
+    }
+}

@@ -1,0 +1,134 @@
+namespace feed
+
+priv fn read(name: str) -> feed.Feed needs { std.sys.Fs } fails { feed.Error } {
+    feed.parse((try std.sys.Fs.read("fixtures/corpus/${name}")).ok() ?? [], "https://example.com/blog/")?
+}
+
+priv fn parse_text(text: str) -> Result<feed.Feed, feed.Error> {
+    try feed.parse(std.bytes.of_str(text).view_of().to_vec(), "https://example.com/blog/")
+}
+
+priv fn ms(text: str) -> u64 { feed.parse_date(text) ?? 0 }
+
+test "rss 2.0: namespaced fields, CDATA, plain text and the raw HTML" {
+    provide { std.sys.Host } {
+        let f = read("edge-rss20-ns.xml")?
+        assert f.kind == .Rss
+        assert f.title == "Namespaces"
+        assert f.link == "https://example.com/"
+        assert f.items.len() == 3
+        let a = f.items[0].clone()
+        assert a.id == "id-1"
+        assert a.title == "CDATA title & more"
+        assert a.link == "https://example.com/1"
+        assert a.author == "Ada Lovelace"
+        assert a.published == .Some(ms("2026-01-05T09:30:00Z"))
+        assert a.categories == ["blood", "feeds"]
+        assert a.summary == "Summary with a link \u{2014} and an image"
+        assert a.content == "Body Full text.   code\n  block"
+        assert a.summary_html.starts_with("<p>Summary with")
+        assert a.content_html.contains("<script>alert(1)</script>")
+        // A `guid` that is a permanent link is the link of an item with none.
+        assert f.items[2].link == "https://example.com/3"
+        assert f.items[2].key() == "https://example.com/3"
+        assert f.items[1].key() == "https://example.com/2"
+        assert f.items[1].summary == "Plain & escaped bold"
+    }
+}
+
+test "atom: alternate link, first author, terms, xhtml content" {
+    provide { std.sys.Host } {
+        let f = read("edge-atom.xml")?
+        assert f.kind == .Atom
+        assert f.title == "Atom feed"
+        assert f.link == "https://example.com/"
+        let e = f.items[0].clone()
+        assert e.id == "urn:example:1"
+        assert e.link == "https://example.com/1"
+        assert e.author == "James"
+        assert e.categories == ["blood", "atom"]
+        assert e.published == .Some(ms("2026-01-02T10:00:00.123Z"))
+        assert e.updated == .Some(ms("2026-01-03T00:00:00Z"))
+        assert e.summary == "Summary html"
+        assert e.content == "XHTML content second para"
+        assert f.items[1].published.is_none()
+        assert f.items[1].date() == .Some(ms("2026-01-04T00:00:00Z"))
+        assert f.items[1].content == "Escaped & html"
+    }
+}
+
+test "rss 1.0, 0.91 and Atom 0.3" {
+    provide { std.sys.Host } {
+        let rdf = read("edge-rdf.xml")?
+        assert rdf.kind == .Rdf
+        assert rdf.title == "RDF feed"
+        assert rdf.items[0].published == .Some(ms("2026-02-01T09:00:00Z"))
+        assert rdf.items[0].author == "Ada"
+        assert rdf.items[0].content == "Body one"
+        let old = read("edge-rss091.xml")?
+        assert old.title == "Old & Gold"
+        assert old.items[0].date().is_none()
+        assert old.items[0].key() == "https://example.com/hello"
+        let a3 = read("edge-atom03.xml")?
+        assert a3.items[0].published == .Some(ms("2026-01-01T00:00:00Z"))
+        assert a3.items[0].updated == .Some(ms("2026-01-02T00:00:00Z"))
+    }
+}
+
+test "encodings: ISO-8859-1 and Windows-1252 are read as such" {
+    provide { std.sys.Host } {
+        assert read("edge-latin1.xml")?.items[0].title == "Caf\u{e9} cr\u{e8}me"
+        assert read("edge-latin1.xml")?.items[0].summary == "\u{a9} 2026 \u{bd}"
+        assert read("edge-cp1252.xml")?.items[0].title == "\u{201c}quoted\u{201d} \u{2013} dash \u{20ac}"
+    }
+}
+
+test "safety: an external entity stands for nothing, and is never read" {
+    provide { std.sys.Host } {
+        let f = read("edge-xxe.xml")?
+        assert f.items[0].title == ""
+        assert !f.items[0].title.contains("root:")
+    }
+}
+
+test "what isn't a feed" {
+    assert parse_text("<svg/>") is .Err(feed.Error.NotAFeed { root: "svg" })
+    assert parse_text("not xml at all <") is .Err(feed.Error.Malformed { .. })
+    assert parse_text("") is .Err(feed.Error.Malformed { .. })
+    assert parse_text("<rss version=\"2.0\"><channel><title>t</title></channel></rss>")?.items.is_empty()
+    let page = """
+<!doctype html><html><head><title>Blog</title>
+<link rel="alternate" type="application/rss+xml" href="/feed.xml">
+<link rel="alternate" type="application/atom+xml" href="https://example.com/atom.xml">
+<link rel="alternate" type="application/rss+xml" href="feed.xml">
+<link rel="stylesheet" href="/style.css">
+</head><body>hi</body></html>
+"""
+    let r = parse_text(page)
+    let .Err(e) = r else { return assert false }
+    assert e is .Html { feeds } && feeds == ["https://example.com/feed.xml", "https://example.com/atom.xml", "https://example.com/blog/feed.xml"]
+    assert e.message() == "it's an HTML page, not a feed; it links to https://example.com/feed.xml, https://example.com/atom.xml, https://example.com/blog/feed.xml"
+    let plain = parse_text("<html><body>nothing here</body></html>")
+    let .Err(p) = plain else { return assert false }
+    assert p.message() == "it's an HTML page, not a feed; it doesn't link to one"
+}
+
+test "dates: RFC 822 and RFC 3339, strict and sloppy" {
+    let base = ms("2026-01-01T00:00:00Z")
+    assert base == 1767225600000
+    for t in ["Thu, 01 Jan 2026 00:00:00 GMT", "Thu, 1 Jan 2026 00:00:00 +0000", "01 Jan 2026 00:00 GMT", "Wed, 31 Dec 2025 19:00:00 EST", "Thu, 01 Jan 26 00:00:00 GMT", "Thu, 01 Jan 2026 01:00:00 +01:00", "Thu 01 Jan 2026 00:00:00 UT", "2026-01-01", "2026-01-01T00:00:00", "2025-12-31T16:00:00-08:00", "2026-01-01 00:00:00Z"] {
+        assert feed.parse_date(t) == .Some(base)
+    }
+    assert ms("2026-01-01T00:00:00.250Z") == base + 250
+    assert feed.parse_date("yesterday").is_none()
+    assert feed.parse_date("").is_none()
+    assert feed.parse_date("2026-13-01").is_none()
+    let d = provide { std.sys.Host } { read_dates() }
+    assert d == [.Some(base), .Some(base), .Some(base), .Some(base), .Some(base + 18_000_000), .Some(base), .Some(base), .None]
+}
+
+priv fn read_dates() -> Vec<Option<u64>> needs { std.sys.Fs } {
+    let f = try read("edge-dates.xml")
+    let .Ok(feed) = f else { return [] }
+    feed.items.map { i => i.date() }
+}

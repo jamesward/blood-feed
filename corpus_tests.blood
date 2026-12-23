@@ -1,0 +1,119 @@
+namespace feed
+
+/// What Rome read from one item, from `expected.txt`.
+priv struct Expected {
+    file: str
+    index: u64
+    fields: Map<str, str>
+}
+
+priv fn decode64(s: str) -> str {
+    let raw = std.enc.base64_decode_vec(std.bytes.of_str(s).view_of(), .Standard) ?? []
+    std.text.from_utf8_lossy(raw.view_of())
+}
+
+/// The lines of `<dir>/expected.txt`: per file, `ERROR`, the feed's title, and its items.
+priv fn expected_of(dir: str) -> (Vec<Expected>, Map<str, str>) needs { std.sys.Fs } {
+    let items: Vec<Expected> = []
+    let status: Map<str, str> = Map.new()
+    let text = (try std.sys.Fs.read_text("${dir}/expected.txt")).ok() ?? return (items, status)
+    for line in text.lines() {
+        let parts: Vec<str> = line.split(" ")
+        if parts.len() < 2 { continue }
+        if parts[1] == "ERROR" {
+            status.insert(parts[0].clone(), "ERROR")
+            continue
+        }
+        let fields: Map<str, str> = Map.new()
+        for i in 2..parts.len() {
+            let eq = (try parts[i].find("=")).ok() ?? continue
+            fields.insert(parts[i][0..eq].clone(), decode64(parts[i][eq + 1..parts[i].len()].clone()))
+        }
+        if parts[1] == "FEED" {
+            status.insert(parts[0].clone(), fields.get("title") ?? "")
+            continue
+        }
+        items.push(Expected { file: parts[0].clone(), index: (try std.num.parse_u64(parts[1])).ok() ?? 0, fields })
+    }
+    (items, status)
+}
+
+priv fn ms_text(v: Option<u64>) -> str {
+    match v {
+        .Some(n) => "${n}",
+        .None => "",
+    }
+}
+
+/// Every difference between feed.parse and Rome over the corpus in `dir`: (file, item, field,
+/// Rome's value, ours).
+priv fn differences(dir: str) -> Vec<(str, u64, str, str, str)> needs { std.sys.Fs } {
+    let out: Vec<(str, u64, str, str, str)> = []
+    let (items, status) = expected_of(dir)
+    let parsed: Map<str, Vec<feed.Item>> = Map.new()
+    for name in status.keys_view() {
+        let bytes = (try std.sys.Fs.read("${dir}/corpus/${name}")).ok() ?? []
+        let r = try feed.parse(bytes, "https://example.com/")
+        let rome = status.get(name) ?? ""
+        match r {
+            .Ok(f) => {
+                if rome == "ERROR" { out.push((name.clone(), 0, "parse", "ERROR", "ok")) }
+                if rome != "ERROR" && f.title != rome { out.push((name.clone(), 0, "feed.title", rome.clone(), f.title.clone())) }
+                parsed.insert(name.clone(), f.items.clone())
+            },
+            .Err(e) => if rome != "ERROR" { out.push((name.clone(), 0, "parse", "ok", e.message())) },
+        }
+    }
+    let counts: Map<str, u64> = Map.new()
+    for x in items {
+        counts.insert(x.file.clone(), (counts.get(x.file) ?? 0) + 1)
+        let ours = parsed.get(x.file) ?? continue
+        if x.index >= ours.len() { out.push((x.file.clone(), x.index, "item", "present", "missing")); continue }
+        let i = ours[x.index].clone()
+        let pairs: Vec<(str, str)> = [
+            ("uri", i.key()),
+            ("link", i.link.clone()),
+            ("title", i.title.clone()),
+            ("date", ms_text(i.date())),
+            ("author", i.author.clone()),
+            ("categories", std.text.join(i.categories, "\u{1f}")),
+            ("description", i.summary.clone()),
+            ("contents", i.content.clone()),
+        ]
+        // Rome's date: published, else updated.
+        let p = x.fields.get("published") ?? ""
+        let rome_date = if p.is_empty() { x.fields.get("updated") ?? "" } else { p }
+        for (k, v) in pairs {
+            // Rome takes an Atom 0.3 entry's `modified` as its publish date; Atom 0.3 says that's
+            // `issued`, which this reads.
+            if x.file == "edge-atom03.xml" && k == "date" { continue }
+            let want = if k == "date" { rome_date.clone() } else { x.fields.get(k) ?? "" }
+            if want != v { out.push((x.file.clone(), x.index, k.clone(), want, v.clone())) }
+        }
+    }
+    for name in parsed.keys_view() {
+        let n = (parsed.get(name) ?? []).len()
+        if n != (counts.get(name) ?? 0) { out.push((name.clone(), 0, "items", "${counts.get(name) ?? 0}", "${n}")) }
+    }
+    out
+}
+
+priv fn show(diffs: Vec<(str, u64, str, str, str)>) {
+    for (f, i, k, want, got) in diffs {
+        let w = if want.len() > 160 { want[0..160].clone() } else { want.clone() }
+        let g = if got.len() > 160 { got[0..160].clone() } else { got.clone() }
+        let _ = dbg("${f} #${i} ${k}: rome=${w} | ours=${g}")
+    }
+}
+
+test "corpus: feed.parse reads what Rome reads" {
+    provide { std.sys.Host } {
+        let d = differences("fixtures")
+        let local = differences("fixtures/local")
+        show(d)
+        show(local)
+        let _ = dbg((d.len(), local.len()))
+        assert d.is_empty()
+        assert local.is_empty()
+    }
+}

@@ -1,0 +1,18 @@
+This is a Blood package (`package.blood` + `.blood` files), package and namespace `feed`.
+Run `blood guide` for syntax/laws, `blood guide std` for typed stdlib signatures, and `blood guide list` for all topics.
+Run `blood check` and `blood test` after edits (both auto-sync disk).
+
+## Layout
+
+- `feed.blood`: `feed.parse`, `feed.Feed`, `feed.Item`, `feed.Error`, `feed.discover`.
+- `dates.blood`: `feed.parse_date`, RFC 822 and RFC 3339.
+- `fixtures/corpus`, `fixtures/expected.txt`: feeds, and what Rome 2.1.2 reads from them, written by `tools/rome-expected.sh` (Docker). `fixtures/local/` (gitignored) holds third-party feeds checked locally.
+- `*_tests.blood`: unit tests; `rome_tests.blood` runs Rome in Docker and returns early without a daemon.
+
+## Rules
+
+- `feed.parse` reads what Rome reads on the corpus. A difference is a bug unless a format's own spec says otherwise: then document it in `corpus_tests.blood` and the README.
+- Add a corpus feed for each bug found in a real feed, and rerun `tools/rome-expected.sh`.
+- No DTD or external entity is ever loaded.
+- Every README code example has a matching test in `readme_tests.blood`.
+- Keep `blood lint` free of findings in this package.

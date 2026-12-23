@@ -1,0 +1,8 @@
+Third-party content in corpus/:
+
+- rust-blog.xml: the Rust Blog's feed (https://blog.rust-lang.org/), licensed under the MIT and
+  Apache-2.0 licenses.
+- go-blog.atom: the Go Blog's feed (https://go.dev/blog/), licensed under the Creative Commons
+  Attribution 4.0 License. Copyright The Go Authors.
+
+The edge-*.xml files are written for these tests.

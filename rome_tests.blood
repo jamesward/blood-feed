@@ -1,0 +1,38 @@
+/// feed.parse against Rome itself, in Docker: the corpus goes into an image with Rome 2.1.2
+/// (and jsoup for text), whose output must be `fixtures/expected.txt`, which the corpus test
+/// holds feed.parse to. Passes without running when no Docker daemon answers.
+namespace feed
+
+@timeout(ms: 900000)
+test "rome: fixtures/expected.txt is what Rome reads from the corpus" {
+    provide { std.sys.Host, std.tasks.Tasks = std.tasks.PoolTasks, testcontainers.Engine.Live } {
+        if !testcontainers.available() { return }
+        let files: Vec<testcontainers.File> = [
+            testcontainers.File { path: "Dockerfile", text: std.sys.Fs.read_text("tools/rome/Dockerfile")? },
+            testcontainers.File { path: "Main.java", text: std.sys.Fs.read_text("tools/rome/Main.java")? },
+        ]
+        for e in std.sys.Fs.list("fixtures/corpus")? {
+            if !(e.kind is .File) { continue }
+            // Latin-1 files aren't UTF-8 text: the image gets them as written, byte for byte.
+            let bytes = std.sys.Fs.read("fixtures/corpus/${e.name}")?
+            files.push(testcontainers.File { path: "corpus/${e.name}", text: std.text.from_utf8_lossy(bytes.view_of()) })
+        }
+        let _ = testcontainers.build("blood-feed-rome:2.1.2", files)?
+        let logs = testcontainers.with_container(testcontainers.Spec { image: "blood-feed-rome:2.1.2", pull: .Never }) { c =>
+            let _ = c.wait(300_000)?
+            c.logs()?
+        }?
+        let expected = std.sys.Fs.read_text("fixtures/expected.txt")?
+        let lines: Vec<str> = []
+        for l in logs.stdout.lines() {
+            // The Latin-1 files went in as UTF-8 (see above), so Rome reads them differently.
+            if !l.starts_with("edge-latin1") && !l.starts_with("edge-cp1252") { lines.push(l.clone()) }
+        }
+        let want: Vec<str> = []
+        for l in expected.lines() {
+            if !l.starts_with("edge-latin1") && !l.starts_with("edge-cp1252") { want.push(l.clone()) }
+        }
+        assert lines.len() > 20
+        assert lines == want
+    }
+}

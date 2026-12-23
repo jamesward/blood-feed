@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><title>Dates</title><link>https://example.com</link><description>d</description>
+<item><guid>d1</guid><pubDate>Thu, 01 Jan 2026 00:00:00 GMT</pubDate></item>
+<item><guid>d2</guid><pubDate>Thu, 01 Jan 2026 00:00:00 +0000</pubDate></item>
+<item><guid>d3</guid><pubDate>01 Jan 2026 00:00:00 GMT</pubDate></item>
+<item><guid>d4</guid><pubDate>Wed, 31 Dec 2025 16:00:00 PST</pubDate></item>
+<item><guid>d5</guid><pubDate>Thu, 01 Jan 2026 00:00:00 -0500</pubDate></item>
+<item><guid>d6</guid><dc:date>2026-01-01T00:00:00Z</dc:date></item>
+<item><guid>d7</guid><dc:date>2026-01-01T05:30:00+05:30</dc:date></item>
+<item><guid>d8</guid><pubDate>not a date</pubDate></item>
+</channel></rss>
