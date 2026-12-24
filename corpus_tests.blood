@@ -88,7 +88,8 @@ priv fn differences(dir: str) -> Vec<(str, u64, str, str, str)> needs { std.sys.
             // `issued`, which this reads.
             if x.file == "edge-atom03.xml" && k == "date" { continue }
             let want = if k == "date" { rome_date.clone() } else { x.fields.get(k) ?? "" }
-            if want != v { out.push((x.file.clone(), x.index, k.clone(), want, v.clone())) }
+            // Rome's text keeps the source's whitespace; ours is laid out as innerText. Compare words.
+            if html.collapse(want) != html.collapse(v) && !shown_only(x.file, x.index, k) { out.push((x.file.clone(), x.index, k.clone(), want, v.clone())) }
         }
     }
     for name in parsed.keys_view() {
@@ -96,6 +97,16 @@ priv fn differences(dir: str) -> Vec<(str, u64, str, str, str)> needs { std.sys.
         if n != (counts.get(name) ?? 0) { out.push((name.clone(), 0, "items", "${counts.get(name) ?? 0}", "${n}")) }
     }
     out
+}
+
+/// Where Rome's text keeps what a browser doesn't show and ours, `innerText`, leaves it out: a
+/// `hidden` menu (02.xml), a closed `<details>` (05.xml), a `<video>`'s fallback link (10.xml),
+/// and the space Rome puts for an `<img>` (12.xml).
+priv fn shown_only(file: str, index: u64, field: str) -> bool {
+    match (file, index, field) {
+        ("02.xml", 6, "contents") | ("05.xml", 5, "contents") | ("10.xml", 19, "description") | ("12.xml", 26, "description") => true,
+        _ => false,
+    }
 }
 
 priv fn show(diffs: Vec<(str, u64, str, str, str)>) {

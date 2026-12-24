@@ -31,8 +31,12 @@ for item in f.items {
 | `summary`, `summary_html` | RSS `description`, Atom `summary` |
 | `content`, `content_html` | `content:encoded`, Atom `content` (xhtml too), several joined by a blank line |
 
-- Text fields are plain text, by [blood-html](https://github.com/jamesward/blood-html)'s
-  `html.text`; `summary_html` and `content_html` keep the markup as the feed wrote it.
+- Text fields are plain text, read with [blood-html](https://github.com/jamesward/blood-html).
+  `title` and `author` are their words on one line. `content` is `html.text`, the HTML
+  `innerText`: paragraphs, line breaks and table cells laid out, and what a browser doesn't show
+  (a `hidden` element, a closed `<details>`, a `<video>`'s fallback) left out. `summary` is that
+  text on one line (`html.line`). `summary_html` and `content_html` keep the markup as the feed
+  wrote it.
 - Elements of other namespaces aren't the item's own: `media:content` isn't its content, and
   `media:category` isn't a category.
 - Dates are milliseconds since 1970: RFC 822 (`Thu, 01 Jan 2026 00:00:00 GMT`, with

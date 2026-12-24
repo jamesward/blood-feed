@@ -25,7 +25,7 @@ test "rss 2.0: namespaced fields, CDATA, plain text and the raw HTML" {
         assert a.published == .Some(ms("2026-01-05T09:30:00Z"))
         assert a.categories == ["blood", "feeds"]
         assert a.summary == "Summary with a link \u{2014} and an image"
-        assert a.content == "Body Full text.   code\n  block"
+        assert a.content == "Body\n\nFull text.\n\n  code\n  block"
         assert a.summary_html.starts_with("<p>Summary with")
         assert a.content_html.contains("<script>alert(1)</script>")
         // A `guid` that is a permanent link is the link of an item with none.
@@ -50,7 +50,7 @@ test "atom: alternate link, first author, terms, xhtml content" {
         assert e.published == .Some(ms("2026-01-02T10:00:00.123Z"))
         assert e.updated == .Some(ms("2026-01-03T00:00:00Z"))
         assert e.summary == "Summary html"
-        assert e.content == "XHTML content second para"
+        assert e.content == "XHTML content\n\nsecond para"
         assert f.items[1].published.is_none()
         assert f.items[1].date() == .Some(ms("2026-01-04T00:00:00Z"))
         assert f.items[1].content == "Escaped & html"

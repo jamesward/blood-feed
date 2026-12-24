@@ -24,7 +24,10 @@ pub struct feed.Feed {
 }
 
 /// One `item` (RSS) or `entry` (Atom). Text fields are plain text: HTML reduced to its text,
-/// references decoded. `""` is a field the feed doesn't have.
+/// references decoded. `""` is a field the feed doesn't have. `title` and `author` are one line;
+/// `summary` is one line of what a browser shows, and `content` is that text with its line
+/// breaks (`html.text`, the HTML `innerText`): content that isn't shown, such as a `hidden`
+/// element, a closed `<details>` or a `<video>`'s fallback, is left out.
 pub struct feed.Item {
     /// The RSS `guid` or Atom `id`, as written.
     pub id: str = ""
@@ -40,9 +43,9 @@ pub struct feed.Item {
     pub author: str = ""
     /// RSS `category` text, Atom `category/@term`.
     pub categories: Vec<str> = []
-    /// RSS `description` or Atom `summary`, as text.
+    /// RSS `description` or Atom `summary`, as one line of text.
     pub summary: str = ""
-    /// `content:encoded` and Atom `content`, as text, separated by a blank line.
+    /// `content:encoded` and Atom `content`, as text with line breaks, separated by a blank line.
     pub content: str = ""
     /// `summary` and `content` as the feed wrote them, usually HTML.
     pub summary_html: str = ""
@@ -298,7 +301,7 @@ priv fn feed.scan(doc: Vec<u8>) -> feed.Feed fails { feed.Error } {
     if root.is_empty() { fail feed.Error.Malformed { detail: "no root element" } }
     let items: Vec<feed.Item> = []
     for r in raws { items.push(feed.item_of(r)) }
-    feed.Feed { kind, title: html.text(feed_title), link: feed_link, items }
+    feed.Feed { kind, title: feed.plain(feed_title), link: feed_link, items }
 }
 
 /// Whether depth `depth` is where a feed's own title and link are: in `<channel>` for RSS, in
@@ -331,6 +334,13 @@ priv fn feed.set_field(r: Raw, name: str, value: str) -> Raw {
     out
 }
 
+/// A title or name read as HTML: the text of every text node, on one line. A title is never laid
+/// out, so nothing in it is hidden: `Styling <audio> and <video>` keeps the words inside the tags.
+priv fn feed.plain(markup: str) -> str {
+    let d = html.parse(markup)
+    html.collapse(d.text_content(d.root()))
+}
+
 priv fn feed.item_of(r: Raw) -> feed.Item {
     let content: Vec<str> = []
     for c in r.content {
@@ -341,13 +351,13 @@ priv fn feed.item_of(r: Raw) -> feed.Item {
     let link = if !r.atom_link.is_empty() { r.atom_link.clone() } else if !r.link.is_empty() { r.link.clone() } else if !r.guid_not_link { r.id.clone() } else { "" }
     feed.Item {
         id: r.id.clone(),
-        title: html.text(r.title),
+        title: feed.plain(r.title),
         link,
         published: feed.parse_date(r.published),
         updated: feed.parse_date(r.updated),
-        author: html.text(r.author),
+        author: feed.plain(r.author),
         categories: r.categories.clone(),
-        summary: html.text(r.summary),
+        summary: html.line(r.summary),
         content: std.text.join(content, "\n\n"),
         summary_html: r.summary.clone(),
         content_html: std.text.join(r.content, "\n\n"),
