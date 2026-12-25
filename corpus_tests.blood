@@ -89,7 +89,7 @@ priv fn differences(dir: str) -> Vec<(str, u64, str, str, str)> needs { std.sys.
             if x.file == "edge-atom03.xml" && k == "date" { continue }
             let want = if k == "date" { rome_date.clone() } else { x.fields.get(k) ?? "" }
             // Rome's text keeps the source's whitespace; ours is laid out as innerText. Compare words.
-            if html.collapse(want) != html.collapse(v) && !shown_only(x.file, x.index, k) { out.push((x.file.clone(), x.index, k.clone(), want, v.clone())) }
+            if whatwg.collapse(want) != whatwg.collapse(v) && !shown_only(x.file, x.index, k) { out.push((x.file.clone(), x.index, k.clone(), want, v.clone())) }
         }
     }
     for name in parsed.keys_view() {

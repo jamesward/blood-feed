@@ -26,7 +26,7 @@ pub struct feed.Feed {
 /// One `item` (RSS) or `entry` (Atom). Text fields are plain text: HTML reduced to its text,
 /// references decoded. `""` is a field the feed doesn't have. `title` and `author` are one line;
 /// `summary` is one line of what a browser shows, and `content` is that text with its line
-/// breaks (`html.text`, the HTML `innerText`): content that isn't shown, such as a `hidden`
+/// breaks (`whatwg.text`, the HTML `innerText`): content that isn't shown, such as a `hidden`
 /// element, a closed `<details>` or a `<video>`'s fallback, is left out.
 pub struct feed.Item {
     /// The RSS `guid` or Atom `id`, as written.
@@ -106,7 +106,7 @@ pub fn feed.looks_html(head: str) -> bool {
 /// the Atom type), as absolute URLs read against `base`, without repeats.
 pub fn feed.discover(page: str, base: str) -> Vec<str> {
     let out: Vec<str> = []
-    for t in html.tags(page, "link") {
+    for t in whatwg.tags(page, "link") {
         let rel = (t.attr("rel") ?? "").lower()
         let kind = (t.attr("type") ?? "").trim().lower()
         let href = (t.attr("href") ?? "").trim()
@@ -141,9 +141,9 @@ pub fn feed.utf8_document(bytes: Vec<u8>) -> Vec<u8> {
         if b < 0x80 {
             out.push_byte(b)
         } else if cp1252 && b <= 0x9f {
-            out.push_str(html.code_point(b.to_u64()))
+            out.push_str(whatwg.code_point(b.to_u64()))
         } else {
-            out.push_str(html.utf8(b.to_u64()))
+            out.push_str(whatwg.utf8(b.to_u64()))
         }
     }
     out.view_of().to_vec()
@@ -236,7 +236,7 @@ priv fn feed.scan(doc: Vec<u8>) -> feed.Feed fails { feed.Error } {
                     } else if field == "author" && name == "name" {
                         text.clear()
                     } else if !field.is_empty() && field != "author" {
-                        // Markup inside a field (Atom's `type="xhtml"`): kept for html.text.
+                        // Markup inside a field (Atom's `type="xhtml"`): kept for whatwg.text.
                         text.push_str(if empty { "<${name}/>" } else { "<${name}>" })
                     }
                     if field == "guid" && depth == entry_depth + 1 {
@@ -337,14 +337,14 @@ priv fn feed.set_field(r: Raw, name: str, value: str) -> Raw {
 /// A title or name read as HTML: the text of every text node, on one line. A title is never laid
 /// out, so nothing in it is hidden: `Styling <audio> and <video>` keeps the words inside the tags.
 priv fn feed.plain(markup: str) -> str {
-    let d = html.parse(markup)
-    html.collapse(d.text_content(d.root()))
+    let d = whatwg.parse(markup)
+    whatwg.collapse(d.text_content(d.root()))
 }
 
 priv fn feed.item_of(r: Raw) -> feed.Item {
     let content: Vec<str> = []
     for c in r.content {
-        let t = html.text(c)
+        let t = whatwg.text(c)
         if !t.is_empty() { content.push(t) }
     }
     // An RSS `guid` is a permanent link unless it says otherwise: the link of an item with none.
@@ -357,7 +357,7 @@ priv fn feed.item_of(r: Raw) -> feed.Item {
         updated: feed.parse_date(r.updated),
         author: feed.plain(r.author),
         categories: r.categories.clone(),
-        summary: html.line(r.summary),
+        summary: whatwg.line(r.summary),
         content: std.text.join(content, "\n\n"),
         summary_html: r.summary.clone(),
         content_html: std.text.join(r.content, "\n\n"),

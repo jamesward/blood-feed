@@ -1,11 +1,11 @@
 Package {
-    toolchain: "0.0.20"
+    toolchain: "0.0.23"
     name: "feed"
     version: "0.1.0"
     deps: [
         Dep { name: "xml", source: .Blood }
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
-        Dep { name: "html", source: .Git { url: "https://github.com/jamesward/blood-html", branch: "main" } }
+        Dep { name: "whatwg", source: .Git { url: "https://github.com/jamesward/blood-html", branch: "main" } }
     ]
     test_deps: [
         Dep {
