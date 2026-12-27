@@ -10,17 +10,6 @@ pub fn feed.parse_date(text: str) -> Option<u64> {
     feed.parse_rfc822(t)
 }
 
-/// Days since 1970-01-01 of a proleptic Gregorian date.
-pub fn feed.days_from_civil(y: i64, m: u64, d: u64) -> i64 {
-    let yy = if m <= 2 { y - 1 } else { y }
-    let era = (if yy >= 0 { yy } else { yy - 399 }) / 400
-    let yoe = yy - era * 400
-    let mp = if m > 2 { m - 3 } else { m + 9 }
-    let doy = (153 * mp.to_i64() + 2) / 5 + d.to_i64() - 1
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
-    era * 146097 + doe - 719468
-}
-
 priv fn feed.digits(s: str, from: u64, n: u64) -> Option<u64> {
     if from + n > s.len() { return .None }
     let v: u64 = 0
@@ -33,8 +22,10 @@ priv fn feed.digits(s: str, from: u64, n: u64) -> Option<u64> {
 }
 
 priv fn feed.epoch_ms(y: u64, mo: u64, d: u64, h: u64, mi: u64, s: u64, ms: u64, offset_min: i64) -> Option<u64> {
-    if mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59 || s > 60 { return .None }
-    let days = feed.days_from_civil(y.to_i64(), mo, d)
+    if mo < 1 || mo > 12 || d < 1 || d > 31 || y > 9999 || h > 23 || mi > 59 || s > 60 { return .None }
+    // Counted from the month's first day, so a feed's "31 Sep" is 1 Oct.
+    let first = (try std.time.date(y.to_i32(), std.time.Month(mo.to_u8()), std.time.Day(1))).ok() ?? return .None
+    let days = std.time.days_from_civil(first) + d.to_i64() - 1
     let total = ((days * 86_400 + (h * 3_600 + mi * 60 + s).to_i64() - offset_min * 60) * 1_000) + ms.to_i64()
     if total < 0 { return .None }
     .Some(total.to_u64())
