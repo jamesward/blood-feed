@@ -4,6 +4,7 @@ Lock {
       name: "html"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"
+      ref: "refs/tags/v0.0.24"
       commit: "41b020de0f8213cccfbd1d538d937ca0eb4b9c1a"
       hash: "blake3:e81883eccacc6e33d32738ae484c0ca77c5849687976d7fe8bc678f8ce5fa0f7"
       path: "pkg/html"
@@ -43,8 +44,8 @@ Lock {
       url: "https://github.com/jamesward/blood-testcontainers"
       version: "0.1.0"
       ref: "refs/heads/main"
-      commit: "6107193500e443d1121c99e175a54343a0554d17"
-      hash: "blake3:004eebaacbd34a8cdb1e5e8b8efe1f05c34809a116554fc57a21edc95bb7d0cb"
+      commit: "49de6ded425114658eb0f8b926fe1c31020853e9"
+      hash: "blake3:df15f1d03a19f3cea3f0533d143f1198f7dedd0b5851b4a1dcc086758ec873e8"
       deps: ["http", "tar"]
       test_only: true
       caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler]
@@ -73,8 +74,9 @@ Lock {
       url: "https://github.com/jamesward/blood-html"
       version: "0.1.0"
       ref: "refs/heads/main"
-      commit: "f4854fdc2ccea465f59b192da355bd1fca52f0cf"
-      hash: "blake3:02ec39c002e36226a8e0ac4d1f3259cbb77a7c466335cced3c88a980e9987b91"
+      commit: "07fa7361e1c582ee2becd0564490dfcf9e5a0ce1"
+      hash: "blake3:c25ac23bb635d39f3159d94b4ec960d9a9a6011d9d66e87b2416edd652bfa267"
+      deps: ["html"]
     }
     LockedDep {
       name: "xml"
