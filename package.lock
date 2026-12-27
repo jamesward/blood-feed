@@ -74,8 +74,8 @@ Lock {
       url: "https://github.com/jamesward/blood-html"
       version: "0.1.0"
       ref: "refs/heads/main"
-      commit: "07fa7361e1c582ee2becd0564490dfcf9e5a0ce1"
-      hash: "blake3:c25ac23bb635d39f3159d94b4ec960d9a9a6011d9d66e87b2416edd652bfa267"
+      commit: "44dcc9d2e0aa4bb85b1cd72713ba82c284901588"
+      hash: "blake3:8c3fb1e1942665df77ab825a0f2757806ed01c643dabd28dd9f5ce5a2e8684e9"
       deps: ["html"]
     }
     LockedDep {
