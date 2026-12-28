@@ -135,17 +135,11 @@ pub fn feed.utf8_document(bytes: Vec<u8>) -> Vec<u8> {
     let decl = std.text.from_utf8_lossy(body[0..first_end]).lower()
     let latin = decl.starts_with("<?xml") && (decl.contains("iso-8859-1") || decl.contains("windows-1252") || decl.contains("latin1") || decl.contains("us-ascii"))
     if !latin { return body }
-    let cp1252 = decl.contains("windows-1252")
+    if decl.contains("windows-1252") { return std.bytes.of_str(std.text.from_windows_1252(body.view_of())).view_of().to_vec() }
     let out = std.bytes.Bytes.new()
     for b in body {
-        if b < 0x80 {
-            out.push_byte(b)
-        } else if cp1252 && b <= 0x9f {
-            out.push_str(whatwg.code_point(b.to_u64()))
-        } else {
-            // Latin-1's bytes are the code points.
-            let _ = out.push_scalar(b.to_u32())
-        }
+        // Latin-1's bytes are the code points.
+        let _ = out.push_scalar(b.to_u32())
     }
     out.view_of().to_vec()
 }
