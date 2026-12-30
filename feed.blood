@@ -119,11 +119,12 @@ pub fn feed.discover(page: str, base: str) -> Vec<str> {
     out
 }
 
-/// `href` read against `base`, as an absolute `http` or `https` URL.
+/// `href` read against `base` as a browser reads a link (the WHATWG URL Standard), when the
+/// result is an `http` or `https` URL.
 pub fn feed.resolve(base: str, href: str) -> Option<str> {
-    let b = (try http.parse_url(base)).ok() ?? return .None
-    let u = (try http.resolve_location(b, href)).ok() ?? return .None
-    .Some(http.url_text(u))
+    let u = (try std.url.resolve(base, href)).ok() ?? return .None
+    if !(u.scheme == "http" || u.scheme == "https") { return .None }
+    .Some(u.href())
 }
 
 /// The document as UTF-8: a BOM dropped, and an ISO-8859-1, Windows-1252 or ASCII one
