@@ -113,6 +113,25 @@ test "what isn't a feed" {
     assert p.message() == "it's an HTML page, not a feed; it doesn't link to one"
 }
 
+test "resolve: links read as a browser reads them, http and https only" {
+    let base = "https://example.com/a/../blog/./post.html"
+    assert feed.resolve(base, "/feed.xml") == .Some("https://example.com/feed.xml")
+    assert feed.resolve(base, "feed.xml") == .Some("https://example.com/blog/feed.xml")
+    assert feed.resolve(base, "//cdn.example.com/f.xml") == .Some("https://cdn.example.com/f.xml")
+    assert feed.resolve(base, "../feed.xml?x=1") == .Some("https://example.com/feed.xml?x=1")
+    // The URL Standard's parsing: tabs and newlines dropped, `\` as `/`, spaces escaped, IDNA hosts.
+    assert feed.resolve(base, "feed.xml\n") == .Some("https://example.com/blog/feed.xml")
+    assert feed.resolve(base, "\\feed.xml") == .Some("https://example.com/feed.xml")
+    assert feed.resolve(base, "/my feed.xml") == .Some("https://example.com/my%20feed.xml")
+    assert feed.resolve(base, "https://bücher.de/feed") == .Some("https://xn--bcher-kva.de/feed")
+    assert feed.resolve("https://user:pw@example.com/x/", "feed.xml") == .Some("https://user:pw@example.com/x/feed.xml")
+    assert feed.resolve("ftp://example.com/x", "https://example.com/atom.xml") == .Some("https://example.com/atom.xml")
+    assert feed.resolve(base, "ftp://example.com/feed.xml").is_none()
+    assert feed.resolve(base, "javascript:alert(1)").is_none()
+    assert feed.resolve(base, "mailto:a@example.com").is_none()
+    assert feed.resolve("not a url", "feed.xml").is_none()
+}
+
 test "dates: RFC 822 and RFC 3339, strict and sloppy" {
     let base = ms("2026-01-01T00:00:00Z")
     assert base == 1767225600000
