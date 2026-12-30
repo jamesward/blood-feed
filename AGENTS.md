@@ -27,7 +27,7 @@ Follow the `zen-of-projects` Skill (its "Blood Projects" section); this file rec
 
 ## Exceptions
 
-Kept over Blood's own (checked against Blood 0.0.27's `std.sig` and `pkg.sig`):
+Kept over Blood's own (checked against Blood 0.0.28's `std.sig` and `pkg.sig`):
 
 - `feed.parse_date`: `std.time.parse_rfc3339` reads only strict RFC 3339 and `http.parse_date` only HTTP dates in GMT; feeds also write dates alone, no zone, a space for `T`, named zones (`EST`), numeric RFC 822 zones and two-digit years. Its fixed-width `feed.digits` stays because `std.text.parse_u64` accepts a leading `+`.
 - `feed.drop_undeclared`: `xml.decode` keeps an undeclared entity (`&xxe;`) as text; Rome drops it.
