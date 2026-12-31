@@ -259,7 +259,7 @@ priv fn feed.scan(doc: Vec<u8>) -> feed.Feed fails { feed.Error } {
             .EndTag => {
                 let name = std.text.from_utf8_lossy(token.local(buf)).lower()
                 if stack.is_empty() { continue }
-                stack = stack[0..stack.len() - 1].to_vec()
+                stack.pop() catch { _ => fail feed.Error.Malformed { detail: "unbalanced end tag" } }
                 let depth = stack.len()
                 if field.starts_with("feed:") && depth == field_depth {
                     let v = std.text.from_utf8_lossy(text.view_of()).trim()
