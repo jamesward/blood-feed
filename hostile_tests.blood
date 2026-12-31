@@ -1,0 +1,18 @@
+namespace feed
+
+priv fn deep(n: u64) -> Vec<u8> {
+    let s = std.bytes.Bytes.new()
+    s.push_str("<rss><channel><item><title>")
+    let i: u64 = 0
+    while i < n { s.push_str("<a>"); i += 1 }
+    i = 0
+    while i < n { s.push_str("</a>"); i += 1 }
+    s.push_str("</title></item></channel></rss>")
+    s.view_of().to_vec()
+}
+
+/// Closing a tag used to copy the whole element stack, so 300000 nested elements took minutes.
+test "deeply nested markup in a title is read in linear time" {
+    let f = feed.parse(deep(300000), "https://e.com/")?
+    assert f.items.len() == 1
+}
