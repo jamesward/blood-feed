@@ -142,6 +142,14 @@ test "dates: RFC 822 and RFC 3339, strict and sloppy" {
     assert feed.parse_date("yesterday").is_none()
     assert feed.parse_date("").is_none()
     assert feed.parse_date("2026-13-01").is_none()
+    // Every month, by its abbreviation or full name, in any case.
+    let names = ["Jan", "FEB", "march", "Apr", "May", "June", "July", "aug", "September", "Oct", "Nov", "December"]
+    for i in 0..12u64 {
+        let iso = "2026-${if i < 9 { "0" } else { "" }}${i + 1}-15T00:00:00Z"
+        assert feed.parse_date("15 ${names[i]} 2026 00:00:00 GMT") == feed.parse_date(iso)
+        assert feed.parse_date(iso).is_some()
+    }
+    assert feed.parse_date("15 Foo 2026 00:00:00 GMT").is_none()
     let d = provide { std.sys.Host } { read_dates() }
     assert d == [.Some(base), .Some(base), .Some(base), .Some(base), .Some(base + 18_000_000), .Some(base), .Some(base), .None]
 }

@@ -27,11 +27,13 @@ Follow the `zen-of-projects` Skill (its "Blood Projects" section); this file rec
 
 ## Exceptions
 
-Kept over Blood's own (checked against Blood 0.0.28's `std.sig` and `pkg.sig`):
+Kept over Blood's own (checked against Blood 0.0.29's `std.sig` and `pkg.sig`):
 
 - `feed.parse_date`: `std.time.parse_rfc3339` reads only strict RFC 3339 and `http.parse_date` only HTTP dates in GMT; feeds also write dates alone, no zone, a space for `T`, named zones (`EST`), numeric RFC 822 zones and two-digit years. Its fixed-width `feed.digits` stays because `std.text.parse_u64` accepts a leading `+`.
 - `feed.drop_undeclared`: `xml.decode` keeps an undeclared entity (`&xxe;`) as text; Rome drops it.
 - `feed.utf8_document`'s ISO-8859-1 branch: std has no Latin-1 decoder (`std.text.from_windows_1252` maps 0x80-0x9F to other characters).
+- `feed.looks_html`: `std.mime.sniff_with(.., scriptable: true)` looks only at the first tag, so it calls a feed that starts with a comment (`<!-- gen --><rss>`) `text/html` and an XHTML page that starts with `<?xml` `text/xml`.
+- `whatwg.parse`, `whatwg.tags`, `whatwg.text` and `whatwg.collapse` over `pkg/html`'s `html.parse`/`html.Tree`: `html.parse` fails past depth 128 (a deep page would lose its feed links), has no `innerText` (hidden content, line breaks), and its text isn't folded as `whatwg.collapse` folds U+00A0.
 
 ## Hostile input
 
