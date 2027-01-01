@@ -101,9 +101,8 @@ priv fn feed.zone_offset(z: str) -> Option<i64> {
 priv fn feed.month_of(name: str) -> Option<u64> {
     let n = name.lower()
     let p = if n.len() >= 3 { n[0..3].clone() } else { n.clone() }
-    let months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
-    for i in 0..12u64 {
-        if months[i] == p { return .Some(i + 1) }
+    for i in 1..13u64 {
+        if std.time.month_short(std.time.Month(i.to_u8())).lower() == p { return .Some(i) }
     }
     .None
 }
